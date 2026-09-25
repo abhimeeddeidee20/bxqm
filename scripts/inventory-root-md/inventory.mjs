@@ -242,3 +242,87 @@ function escapeCell(value) {
 }
 
 /** Render the stable Markdown inventory report. */
+export function renderMarkdown(inventory) {
+  const { entries, summary, root } = inventory;
+  const out = [];
+  out.push('# 根目录 Markdown 基线清单');
+  out.push('');
+  out.push(`> 由 \`node scripts/inventory-root-md/inventory.mjs\` 自动生成，扫描目录：\`${root}\`。`);
+  out.push('> 本文仅记录现状与风险，不修改任何源文档；字段定义见 [分类与命名基线](content-taxonomy.md)。');
+  out.push('');
+  out.push('## 汇总');
+  out.push('');
+  out.push(`- 文档总数：${summary.total}`);
+  out.push(`- 唯一正文哈希：${summary.uniqueBodies}；唯一模板签名：${summary.uniqueTemplates}`);
+  out.push(`- 重复风险分布：${summary.duplicateRiskLevels.map(([k, v]) => `${k}=${v}`).join('，') || '无'}`);
+  out.push('');
+  out.push('### 分类分布');
+  out.push('');
+  out.push('| 分类 | 数量 |');
+  out.push('| --- | ---: |');
+  for (const [k, v] of summary.categories) out.push(`| ${escapeCell(k)} | ${v} |`);
+  out.push('');
+  out.push('### 异常标记分布');
+  out.push('');
+  out.push('| 标记 | 数量 |');
+  out.push('| --- | ---: |');
+  for (const [k, v] of summary.anomalies) out.push(`| \`${escapeCell(k)}\` | ${v} |`);
+  out.push('');
+  out.push('### 来源后缀 Top 20');
+  out.push('');
+  out.push('| 来源后缀 | 数量 |');
+  out.push('| --- | ---: |');
+  for (const [k, v] of summary.sourceSuffixes.slice(0, 20)) out.push(`| ${escapeCell(k)} | ${v} |`);
+  out.push('');
+  out.push('## 逐文件清单');
+  out.push('');
+  out.push('| # | 文件名 | 分类 | 主题 | 来源后缀 | 异常字符/结构标记 | 重复风险 |');
+  out.push('| ---: | --- | --- | --- | --- | --- | --- |');
+  entries.forEach((e, i) => {
+    const flags = [...e.anomalies, ...e.duplicateRisks].map((f) => `\`${f}\``).join(' ');
+    out.push(`| ${i + 1} | ${escapeCell(e.filename)} | ${escapeCell(e.category)} | ${escapeCell(e.topic)} | ${escapeCell(e.sourceSuffix)} | ${flags || '—'} | ${e.duplicateRiskLevel} |`);
+  });
+  out.push('');
+  return out.join('\n');
+}
+
+/** CLI entry point returning an exit code. */
+export function main(argv = process.argv.slice(2)) {
+  let root = DEFAULT_ROOT;
+  let out = DEFAULT_OUT;
+  let json = '';
+  let quiet = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if ((arg === '--root' || arg === '--out' || arg === '--json') && !argv[i + 1]) {
+      throw new Error(`Missing value for ${arg}`);
+    } else if (arg === '--root') root = argv[++i];
+    else if (arg === '--out') out = argv[++i];
+    else if (arg === '--json') json = argv[++i];
+    else if (arg === '--quiet') quiet = true;
+    else throw new Error(`Unknown option: ${arg}`);
+  }
+  const inventory = buildInventory(root);
+  const outPath = path.resolve(out);
+  fs.mkdirSync(path.dirname(outPath), { recursive: true });
+  fs.writeFileSync(outPath, renderMarkdown(inventory), 'utf8');
+  if (json) {
+    const jsonPath = path.resolve(json);
+    fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
+    fs.writeFileSync(jsonPath, JSON.stringify(inventory, null, 2), 'utf8');
+  }
+  if (!quiet) {
+    console.log(`Scanned ${inventory.summary.total} root Markdown files -> ${outPath}`);
+    console.log(`Unique bodies: ${inventory.summary.uniqueBodies}, unique templates: ${inventory.summary.uniqueTemplates}`);
+  }
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    process.exitCode = main();
+  } catch (err) {
+    console.error(`[inventory] ${err.message}`);
+    process.exitCode = 1;
+  }
+}

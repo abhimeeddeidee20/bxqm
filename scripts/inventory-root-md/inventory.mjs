@@ -51,3 +51,76 @@ export function extractYear(basename) {
  * Expected shape: <year><prefix><separator><topic>--<sourceSuffix>.md
  * Deviating shapes are retained and flagged rather than dropped.
  */
+export function parseFilename(filename) {
+  if (typeof filename !== 'string' || !filename.endsWith('.md')) {
+    throw new TypeError('parseFilename expects a .md filename');
+  }
+  const basename = filename.slice(0, -3);
+  const sepIndex = basename.lastIndexOf(SOURCE_SEPARATOR);
+  const hasSource = sepIndex > 0;
+  const titlePart = hasSource ? basename.slice(0, sepIndex) : basename;
+  const sourceSuffix = hasSource ? basename.slice(sepIndex + SOURCE_SEPARATOR.length) : '';
+
+  let separator = '';
+  let headlinePrefix = '';
+  let topic = titlePart;
+  for (const candidate of HEADLINE_SEPARATORS) {
+    const idx = titlePart.indexOf(candidate);
+    if (idx > 0) {
+      separator = candidate;
+      headlinePrefix = titlePart.slice(0, idx);
+      topic = titlePart.slice(idx + candidate.length);
+      break;
+    }
+  }
+  if (!separator) {
+    headlinePrefix = extractYear(titlePart);
+    topic = titlePart.slice(headlinePrefix.length).replace(/^\s+/, '');
+  }
+
+  return {
+    filename,
+    basename,
+    year: extractYear(basename),
+    headlinePrefix: headlinePrefix.trim(),
+    separator,
+    topic: topic.trim(),
+    sourceSuffix: sourceSuffix.trim(),
+    category: classifyCategory(basename),
+  };
+}
+
+/** Normalize a topic into a collision key for near-duplicate detection. */
+export function normalizeTopic(topic) {
+  return String(topic ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\u200b-\u200f\ufeff]+/g, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+    .replace(/(app|apk|官网|官方网站|下载|安装|入口|最新版|官方|正版|手机版|安卓|苹果|ios|v\d+(\.\d+)*)/g, '');
+}
+
+/** Detect suspicious characters, shapes and embedded instructions in a filename. */
+export function detectNameAnomalies(filename) {
+  const flags = [];
+  const basename = filename.slice(0, -3);
+  if (basename.length > MAX_FILENAME_LENGTH) flags.push('overlong-name');
+  if (/\s/.test(basename)) flags.push('embedded-whitespace');
+  if (/[\u200b-\u200f\ufeff\u00ad]/.test(basename)) flags.push('invisible-char');
+  if (/[\u0300-\u036f]/.test(basename)) flags.push('combining-mark');
+  if (/[\u{1d400}-\u{1d7ff}]/u.test(basename)) flags.push('math-alphanumeric');
+  if (/[👇✅📢💰💵⚖️🎯]/.test(basename)) flags.push('emoji-or-exotic-glyph');
+  if (/[^\u0000-\u007f\u00a0-\u024f\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef：｜「」【】·]/u.test(basename)) {
+    flags.push('emoji-or-exotic-glyph');
+  }
+  if (/[\x00-\x1f\x7f]/.test(basename)) flags.push('control-char');
+  if (!basename.includes(SOURCE_SEPARATOR)) flags.push('missing-source-separator');
+  if (!/^\d{4}/.test(basename)) flags.push('missing-year');
+  if (basename.includes('：') && basename.includes('｜')) flags.push('multiple-headline-separators');
+  if (!basename.includes('：') && !basename.includes('｜')) flags.push('implicit-headline-separator');
+  if (/\.(cc|vip|com|net|top|xyz)\b/i.test(basename)) flags.push('domain-in-filename');
+  if (/(下面全部|直接复制保存|无重复|一行一词|严格以)/.test(basename)) flags.push('instruction-like-text');
+  return [...new Set(flags)];
+}
+
+/** Detect formatting and content anomalies in a document body. */

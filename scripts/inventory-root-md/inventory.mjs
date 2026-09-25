@@ -212,3 +212,33 @@ export function buildInventory(root = DEFAULT_ROOT) {
   }
   return { root: path.resolve(root), entries, summary: summarize(entries) };
 }
+
+/** Aggregate counts for the report header. */
+export function summarize(entries) {
+  const countBy = (key) => {
+    const m = new Map();
+    for (const e of entries) m.set(e[key], (m.get(e[key]) || 0) + 1);
+    return [...m.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh-CN'));
+  };
+  const anomalyCounts = new Map();
+  const riskCounts = new Map();
+  for (const e of entries) {
+    for (const a of e.anomalies) anomalyCounts.set(a, (anomalyCounts.get(a) || 0) + 1);
+    riskCounts.set(e.duplicateRiskLevel, (riskCounts.get(e.duplicateRiskLevel) || 0) + 1);
+  }
+  return {
+    total: entries.length,
+    categories: countBy('category'),
+    sourceSuffixes: countBy('sourceSuffix'),
+    anomalies: [...anomalyCounts].sort((a, b) => b[1] - a[1]),
+    duplicateRiskLevels: [...riskCounts].sort((a, b) => b[1] - a[1]),
+    uniqueBodies: new Set(entries.map((e) => e.bodySha256)).size,
+    uniqueTemplates: new Set(entries.map((e) => e.templateSha256)).size,
+  };
+}
+
+function escapeCell(value) {
+  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
+/** Render the stable Markdown inventory report. */

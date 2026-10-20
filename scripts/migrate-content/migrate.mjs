@@ -73,3 +73,75 @@ const SPECIAL_NAME_FLAGS = new Set([
   'missing-source-separator',
   'multiple-headline-separators',
 ]);
+
+/**
+ * Ordered classification rules. First match wins; finance-columns is the
+ * explicit fallback so every Markdown file receives a deterministic category.
+ */
+export const CLASSIFICATION_RULES = [
+  {
+    id: 'special-cases',
+    test: (parsed, anomalies) => anomalies.some((flag) => SPECIAL_NAME_FLAGS.has(flag)),
+  },
+  {
+    id: 'official-notices',
+    test: (parsed) =>
+      /^\d{4}\s*抖音/.test(parsed.basename) ||
+      /官方|通知|公告|函告|整改|通报|定稿|条款|修订|核准|批复|政策研判/.test(parsed.headlinePrefix),
+  },
+  {
+    id: 'case-analysis',
+    test: (parsed) =>
+      /案例|复盘|剖析|揭秘|探究|省思|解读|解析|析理|研判|洞察|观察|评估|真相|纠偏|纪实|调查|线索梳理|脉络|深度|纵览|前瞻|趋势|热点知识/.test(
+        parsed.headlinePrefix + parsed.topic,
+      ),
+  },
+  {
+    id: 'rankings-guides',
+    test: (parsed) =>
+      /榜单|速览|必看|第一|今日|本月|每周|每日|热榜|严选|优选|优质|精选|秒懂|指南|手册|攻略|教程|方法|技巧|实用|实操|实战|玩家|玩法|百科|科普|常识|知识|问答|清单|名录|图鉴|盘点|汇总|总览|汇编|合集|全动态|全视角|全览|全资讯|大合集|大精选|推荐|聚焦|要闻|快讯|解读|测评/.test(
+        parsed.headlinePrefix + parsed.topic,
+      ),
+  },
+  { id: 'finance-columns', test: () => true },
+];
+
+/** Determine the destination category id for a Markdown filename. */
+export function classifyDestination(filename) {
+  const parsed = parseFilename(filename);
+  const anomalies = detectNameAnomalies(filename);
+  for (const rule of CLASSIFICATION_RULES) {
+    if (rule.test(parsed, anomalies)) return rule.id;
+  }
+  throw new Error(`No classification rule matched: ${filename}`);
+}
+
+function sha256Of(text) {
+  return crypto.createHash('sha256').update(text).digest('hex');
+}
+
+function escapeCell(value) {
+  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+}
+
+function assertDirectory(root) {
+  const resolved = path.resolve(root);
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
+    throw new Error(`Root directory does not exist: ${resolved}`);
+  }
+  return resolved;
+}
+
+/** Validate relative directory name to avoid path traversal outside root. */
+function safeRelativeDir(name, fallback) {
+  const value = name || fallback;
+  if (path.isAbsolute(value) || value.split(/[\\/]+/).some((part) => part === '..')) {
+    throw new Error(`Invalid content directory: ${value}`);
+  }
+  return value;
+}
+
+/**
+ * Build a migration plan without modifying any file.
+ * Throws if a destination already exists with different content or if paths collide.
+ */

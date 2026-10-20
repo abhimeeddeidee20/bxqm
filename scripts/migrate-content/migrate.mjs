@@ -145,3 +145,66 @@ function safeRelativeDir(name, fallback) {
  * Build a migration plan without modifying any file.
  * Throws if a destination already exists with different content or if paths collide.
  */
+export function planMigration(root = DEFAULT_ROOT, contentDirName = DEFAULT_CONTENT_DIR) {
+  const resolvedRoot = assertDirectory(root);
+  const relContentDir = safeRelativeDir(contentDirName, DEFAULT_CONTENT_DIR);
+  const contentRoot = path.join(resolvedRoot, relContentDir);
+
+  const filenames = fs.readdirSync(resolvedRoot)
+    .filter((name) => name.endsWith('.md') && fs.statSync(path.join(resolvedRoot, name)).isFile())
+    .sort((a, b) => a.localeCompare(b, 'zh-CN'));
+
+  const seenDestinations = new Set();
+  const plans = filenames.map((filename) => {
+    const category = classifyDestination(filename);
+    const categoryInfo = CATEGORY_BY_ID.get(category);
+    const source = path.join(resolvedRoot, filename);
+    const destination = path.join(contentRoot, categoryInfo.dir, filename);
+    const relativeDestination = path.posix.join(
+      relContentDir.split(path.sep).join('/'),
+      categoryInfo.dir,
+      filename,
+    );
+    if (seenDestinations.has(relativeDestination)) {
+      throw new Error(`Destination collision: ${relativeDestination}`);
+    }
+    seenDestinations.add(relativeDestination);
+
+    const text = fs.readFileSync(source, 'utf8');
+    const checksum = sha256Of(text);
+    let status = 'pending';
+    if (fs.existsSync(destination)) {
+      if (!fs.statSync(destination).isFile()) {
+        throw new Error(`Destination is not a regular file: ${destination}`);
+      }
+      const existingChecksum = sha256Of(fs.readFileSync(destination, 'utf8'));
+      if (existingChecksum !== checksum) {
+        throw new Error(`Refusing to overwrite conflicting destination: ${relativeDestination}`);
+      }
+      status = 'already-migrated';
+    }
+    return {
+      filename,
+      category,
+      categoryLabel: categoryInfo.label,
+      source,
+      destination,
+      relativeDestination,
+      bytes: Buffer.byteLength(text, 'utf8'),
+      sha256: checksum,
+      status,
+      nameAnomalies: detectNameAnomalies(filename),
+    };
+  });
+
+  return { root: resolvedRoot, contentRoot, relContentDir, plans };
+}
+
+/** Summarize a plan or applied migration by category. */
+export function summarizeByCategory(plans) {
+  const counts = new Map(CATEGORIES.map((c) => [c.id, 0]));
+  for (const p of plans) counts.set(p.category, (counts.get(p.category) || 0) + 1);
+  return CATEGORIES.map((c) => ({ id: c.id, label: c.label, count: counts.get(c.id) || 0 }));
+}
+
+/** Build the machine-readable mapping object. */

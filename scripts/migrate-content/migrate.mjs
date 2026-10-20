@@ -208,3 +208,67 @@ export function summarizeByCategory(plans) {
 }
 
 /** Build the machine-readable mapping object. */
+export function buildMapping(plan, previousMapping = null) {
+  const existingByFilename = new Map(
+    Array.isArray(previousMapping?.entries) ? previousMapping.entries.map((e) => [e.filename, e]) : [],
+  );
+  const entries = plan.plans.map((p) => ({
+    filename: p.filename,
+    originalPath: p.filename,
+    destinationPath: p.relativeDestination,
+    category: p.category,
+    categoryLabel: p.categoryLabel,
+    bytes: p.bytes,
+    sha256: p.sha256,
+    status: p.status,
+  }));
+  for (const [filename, entry] of existingByFilename) {
+    if (!plan.plans.some((p) => p.filename === filename)) entries.push(entry);
+  }
+  entries.sort((a, b) => a.filename.localeCompare(b.filename, 'zh-CN'));
+  return {
+    version: 1,
+    date: MIGRATION_DATE,
+    root: plan.root,
+    contentDir: plan.relContentDir.split(path.sep).join('/'),
+    total: entries.length,
+    categories: summarizeByCategory(entries.map((e) => ({ category: e.category }))),
+    entries,
+  };
+}
+
+/** Render the human-readable traceability table. */
+export function renderMappingMarkdown(mapping) {
+  const out = [];
+  out.push('# 根目录文档迁移映射表');
+  out.push('');
+  out.push(`> 迁移日期：${mapping.date}。由 \`node scripts/migrate-content/migrate.mjs\` 生成；`);
+  out.push('> 原始根目录路径与新路径一一对应，SHA-256 用于校验迁移前后正文未被改动。');
+  out.push('> 机器可读版本见 [migration-map.json](migration-map.json)。');
+  out.push('');
+  out.push('## 分类汇总');
+  out.push('');
+  out.push('| 分类目录 | 类别 | 文档数 |');
+  out.push('| --- | --- | ---: |');
+  for (const c of mapping.categories) {
+    out.push(`| \`${mapping.contentDir}/${c.id}/\` | ${escapeCell(c.label)} | ${c.count} |`);
+  }
+  out.push(`| **合计** | — | **${mapping.total}** |`);
+  out.push('');
+  out.push('## 逐文件映射');
+  out.push('');
+  out.push('| # | 原根目录路径 | 迁移后路径 | 分类 | SHA-256（前 12 位） |');
+  out.push('| ---: | --- | --- | --- | --- |');
+  mapping.entries.forEach((e, i) => {
+    out.push(
+      `| ${i + 1} | \`${escapeCell(e.originalPath)}\` | \`${escapeCell(e.destinationPath)}\` | ${escapeCell(e.category)} | \`${e.sha256.slice(0, 12)}\` |`,
+    );
+  });
+  out.push('');
+  return out.join('\n');
+}
+
+/**
+ * Execute the migration.
+ * Returns { plan, mapping, moved, deduplicated } without writing mapping files in dry-run mode.
+ */

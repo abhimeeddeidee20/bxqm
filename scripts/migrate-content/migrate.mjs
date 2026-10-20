@@ -272,3 +272,103 @@ export function renderMappingMarkdown(mapping) {
  * Execute the migration.
  * Returns { plan, mapping, moved, deduplicated } without writing mapping files in dry-run mode.
  */
+export function applyMigration(options = {}) {
+  const {
+    root = DEFAULT_ROOT,
+    contentDir = DEFAULT_CONTENT_DIR,
+    mappingDoc = DEFAULT_MAPPING_DOC,
+    mappingJson = DEFAULT_MAPPING_JSON,
+    dryRun = false,
+    quiet = false,
+  } = options;
+
+  const plan = planMigration(root, contentDir);
+  const pending = plan.plans.filter((p) => p.status === 'pending');
+  const deduplicated = plan.plans.filter((p) => p.status === 'already-migrated');
+
+  if (!dryRun) {
+    for (const category of CATEGORIES) {
+      fs.mkdirSync(path.join(plan.contentRoot, category.dir), { recursive: true });
+    }
+    for (const p of pending) {
+      fs.mkdirSync(path.dirname(p.destination), { recursive: true });
+      try {
+        fs.renameSync(p.source, p.destination);
+      } catch (err) {
+        if (err.code !== 'EXDEV') throw err;
+        fs.copyFileSync(p.source, p.destination);
+        fs.unlinkSync(p.source);
+      }
+      if (sha256Of(fs.readFileSync(p.destination, 'utf8')) !== p.sha256) {
+        throw new Error(`Checksum mismatch after move: ${p.relativeDestination}`);
+      }
+    }
+    for (const p of deduplicated) {
+      fs.unlinkSync(p.source);
+    }
+
+    const resolvedRoot = plan.root;
+    const jsonPath = path.resolve(resolvedRoot, mappingJson);
+    const docPath = path.resolve(resolvedRoot, mappingDoc);
+    let previousMapping = null;
+    if (fs.existsSync(jsonPath)) {
+      try {
+        previousMapping = JSON.parse(fs.readFileSync(jsonPath, 'utf8'));
+      } catch {
+        throw new Error(`Existing mapping JSON is invalid: ${jsonPath}`);
+      }
+    }
+    const mapping = buildMapping(plan, previousMapping);
+    fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
+    fs.mkdirSync(path.dirname(docPath), { recursive: true });
+    fs.writeFileSync(jsonPath, `${JSON.stringify(mapping, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(docPath, renderMappingMarkdown(mapping), 'utf8');
+    if (!quiet) {
+      console.log(`Moved ${pending.length} root Markdown files into ${mapping.contentDir}/ (${deduplicated.length} deduplicated)`);
+      console.log(`Mapping written -> ${docPath}, ${jsonPath}`);
+    }
+    return { plan, mapping, moved: pending.length, deduplicated: deduplicated.length };
+  }
+
+  const mapping = buildMapping(plan);
+  if (!quiet) {
+    console.log(`[dry-run] ${pending.length} files to move, ${deduplicated.length} already migrated`);
+    for (const c of summarizeByCategory(plan.plans)) {
+      console.log(`  ${mapping.contentDir}/${c.id}/: ${c.count}`);
+    }
+  }
+  return { plan, mapping, moved: 0, deduplicated: deduplicated.length };
+}
+
+/** CLI entry point returning an exit code. */
+export function main(argv = process.argv.slice(2)) {
+  let root = DEFAULT_ROOT;
+  let contentDir = DEFAULT_CONTENT_DIR;
+  let mappingDoc = DEFAULT_MAPPING_DOC;
+  let mappingJson = DEFAULT_MAPPING_JSON;
+  let dryRun = false;
+  let quiet = false;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (['--root', '--content-dir', '--mapping-doc', '--mapping-json'].includes(arg) && argv[i + 1] === undefined) {
+      throw new Error(`Missing value for ${arg}`);
+    } else if (arg === '--root') root = argv[++i];
+    else if (arg === '--content-dir') contentDir = argv[++i];
+    else if (arg === '--mapping-doc') mappingDoc = argv[++i];
+    else if (arg === '--mapping-json') mappingJson = argv[++i];
+    else if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--quiet') quiet = true;
+    else throw new Error(`Unknown option: ${arg}`);
+  }
+  applyMigration({ root, contentDir, mappingDoc, mappingJson, dryRun, quiet });
+  return 0;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    process.exitCode = main();
+  } catch (err) {
+    console.error(`[migrate] ${err.message}`);
+    process.exitCode = 1;
+  }
+}

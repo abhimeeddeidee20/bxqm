@@ -147,3 +147,29 @@ test('applyMigration moves all files without altering bytes and writes mapping a
     fixture.cleanup();
   }
 });
+
+test('applyMigration is idempotent on repeated runs', () => {
+  const fixture = makeFixture();
+  try {
+    applyMigration({ root: fixture.root, quiet: true });
+    const second = applyMigration({ root: fixture.root, quiet: true });
+    assert.equal(second.moved, 0);
+    assert.equal(second.deduplicated, SAMPLE_FILES.length);
+    const json = JSON.parse(fs.readFileSync(path.join(fixture.root, DEFAULT_MAPPING_JSON), 'utf8'));
+    assert.equal(json.total, SAMPLE_FILES.length);
+    assert.equal(json.entries.length, SAMPLE_FILES.length);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('planMigration rejects invalid roots and unsafe content directories', () => {
+  assert.throws(() => planMigration(path.join(os.tmpdir(), 'bxqm-no-such-root-xyz')), /does not exist/);
+  const fixture = makeFixture(['2026财经专栏：800彩票下载--海峡财经.md']);
+  try {
+    assert.throws(() => planMigration(fixture.root, '../escape'), /Invalid content directory/);
+    assert.throws(() => planMigration(fixture.root, path.resolve('abs')), /Invalid content directory/);
+  } finally {
+    fixture.cleanup();
+  }
+});

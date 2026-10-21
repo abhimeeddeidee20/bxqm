@@ -173,3 +173,53 @@ test('planMigration rejects invalid roots and unsafe content directories', () =>
     fixture.cleanup();
   }
 });
+
+test('planMigration refuses to overwrite a conflicting destination', () => {
+  const fixture = makeFixture(['2026财经专栏：800彩票下载--海峡财经.md']);
+  try {
+    const name = '2026财经专栏：800彩票下载--海峡财经.md';
+    const dest = path.join(fixture.root, 'content', 'finance-columns', name);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, 'different-content', 'utf8');
+    assert.throws(() => planMigration(fixture.root), /Refusing to overwrite/);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('buildMapping preserves entries from a previous mapping and summarizeByCategory counts correctly', () => {
+  const previous = {
+    entries: [
+      {
+        filename: 'legacy.md',
+        originalPath: 'legacy.md',
+        destinationPath: 'content/finance-columns/legacy.md',
+        category: 'finance-columns',
+        categoryLabel: '财经专栏',
+        bytes: 1,
+        sha256: 'a'.repeat(64),
+        status: 'already-migrated',
+      },
+    ],
+  };
+  const plan = planMigration(makeFixture(['2026财经专栏：800彩票下载--海峡财经.md']).root);
+  const mapping = buildMapping(plan, previous);
+  assert.equal(mapping.total, 2);
+  assert.ok(mapping.entries.some((e) => e.filename === 'legacy.md'));
+  const doc = renderMappingMarkdown(mapping);
+  assert.match(doc, /legacy\.md/);
+  const summary = summarizeByCategory(mapping.entries);
+  assert.equal(summary.reduce((sum, c) => sum + c.count, 0), 2);
+});
+
+test('main validates CLI arguments and dry-run mode leaves files untouched', () => {
+  const fixture = makeFixture(['2026财经专栏：800彩票下载--海峡财经.md']);
+  try {
+    assert.equal(main(['--root', fixture.root, '--dry-run', '--quiet']), 0);
+    assert.equal(fs.readdirSync(fixture.root).filter((n) => n.endsWith('.md')).length, 1);
+    assert.throws(() => main(['--root']), /Missing value/);
+    assert.throws(() => main(['--unknown-flag']), /Unknown option/);
+  } finally {
+    fixture.cleanup();
+  }
+});

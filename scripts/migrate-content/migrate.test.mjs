@@ -83,3 +83,67 @@ test('classifyDestination uses headline prefix rather than topic for official no
     'rankings-guides',
   );
 });
+
+test('special name anomalies take precedence over every other rule', () => {
+  assert.equal(
+    classifyDestination('2026官方引擎：988彩票最新705版本多人在线地址.新世界游戏.cc--互联观察.md'),
+    'special-cases',
+  );
+  assert.equal(
+    classifyDestination('2026热榜观察：乐发Ⅱ2--户外纵横.md'),
+    'special-cases',
+  );
+});
+
+test('planMigration produces a collision-free plan with checksums and does not move files', () => {
+  const fixture = makeFixture();
+  try {
+    const plan = planMigration(fixture.root, 'content');
+    assert.equal(plan.plans.length, SAMPLE_FILES.length);
+    assert.ok(plan.plans.every((p) => p.status === 'pending'));
+    assert.ok(plan.plans.every((p) => /^[a-f0-9]{64}$/.test(p.sha256)));
+    assert.equal(new Set(plan.plans.map((p) => p.relativeDestination)).size, SAMPLE_FILES.length);
+    assert.ok(plan.plans.every((p) => p.relativeDestination.startsWith('content/')));
+    assert.equal(fs.readdirSync(fixture.root).filter((n) => n.endsWith('.md')).length, SAMPLE_FILES.length);
+    assert.ok(!fs.existsSync(plan.contentRoot));
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('applyMigration moves all files without altering bytes and writes mapping artifacts', () => {
+  const fixture = makeFixture();
+  try {
+    const result = applyMigration({
+      root: fixture.root,
+      mappingDoc: DEFAULT_MAPPING_DOC,
+      mappingJson: DEFAULT_MAPPING_JSON,
+      quiet: true,
+    });
+    assert.equal(result.moved, SAMPLE_FILES.length);
+    assert.equal(result.deduplicated, 0);
+    assert.equal(result.mapping.total, SAMPLE_FILES.length);
+    assert.equal(result.mapping.date, MIGRATION_DATE);
+    assert.equal(fs.readdirSync(fixture.root).filter((n) => n.endsWith('.md')).length, 0);
+
+    const json = JSON.parse(fs.readFileSync(path.join(fixture.root, DEFAULT_MAPPING_JSON), 'utf8'));
+    assert.deepEqual(json, result.mapping);
+    const doc = fs.readFileSync(path.join(fixture.root, DEFAULT_MAPPING_DOC), 'utf8');
+    assert.match(doc, /# 根目录文档迁移映射表/);
+    assert.match(doc, /content\/official-notices\//);
+    assert.match(doc, /content\/special-cases\//);
+
+    for (const entry of json.entries) {
+      const dest = path.join(fixture.root, ...entry.destinationPath.split('/'));
+      assert.ok(fs.existsSync(dest), dest);
+      const text = fs.readFileSync(dest, 'utf8');
+      assert.equal(
+        crypto.createHash('sha256').update(text).digest('hex'),
+        entry.sha256,
+      );
+      assert.equal(entry.originalPath, entry.filename);
+    }
+  } finally {
+    fixture.cleanup();
+  }
+});

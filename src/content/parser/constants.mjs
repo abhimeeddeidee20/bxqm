@@ -16,3 +16,24 @@ export const MAX_SOURCE_LENGTH = 40;
 
 /** Separator between year token and headline in "2026 抖音..." / "2026官方...". */
 export const YEAR_HEADLINE_GAP = /^\s*/u;
+
+/** Explicit headline separators with optional surrounding whitespace. */
+export const EXPLICIT_HEADLINE_RE = /^([^：｜]+?)[：｜]\s*(.*)$/su;
+
+/** Implicit headline shapes: "2026 抖音<tag><topic>" and "2026<tag><topic>". */
+export const DOUYIN_IMPLICIT_RE = /^(\d{4})\s*抖音(?=.{2,})/u;
+export const OFFICIAL_IMPLICIT_RE = /^(\d{4})(官方|科普)(?=.{2,})/u;
+
+/** Known column-tag prefixes used for implicit headline splitting. */
+export const IMPLICIT_COLUMN_TAGS = Object.freeze([
+  '官方一览概要', '官方总览汇编', '官方核心一览', '官方科普一览',
+  '官方统一总览', '官方要览辑要', '科普优选榜', '科普典型名单',
+  '科普发布汇编', '科普名录概览', '科普官方排行', '科普提要名录',
+  '科普百佳榜', '科普精选汇编', '专项简报', '官方告知', '官方简报',
+  '官方口径', '政策研判', '整改通知', '核心提示', '重点通知',
+]);
+
+/** Leading tags that identify a column label even without a separator. */
+export const COLUMN_LABEL_RE = /^(?:[\p{L}]{2,8}?)(?=(?:榜单|速览|必看|指南|手册|攻略|教程|技巧|方法|科普|常识|知识|盘点|汇编|总览|一览|剖析|复盘|解读|解析|研判|洞察|观察|要闻|快讯|简报|通知|函告|定稿|公告|专栏|测评|推荐|清单|图鉴|名录|论坛|讲堂|视角|点评|指导|参考|必读|问答|大全|新手册|新指南|新资讯|新知识|新常识))/u;
+
+/** Requirements for a trustworthy source suffix. */

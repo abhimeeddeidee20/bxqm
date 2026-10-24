@@ -50,3 +50,27 @@ export const EXOTIC_GLYPH_RE = /[👇✅📢💰💵⚖️🎯]/u;
 export const OUTSIDE_SAFE_UNICODE_RE = /[^\u0000-\u007f\u00a0-\u024f\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef：｜「」【】·]/u;
 
 /** Anomaly flag vocabulary (stable identifiers for catalog consumers). */
+export const NAME_ANOMALY_FLAGS = Object.freeze([
+  'missing-md-extension',
+  'missing-year',
+  'invalid-year',
+  'missing-source-separator',
+  'multiple-source-separators',
+  'missing-source-suffix',
+  'invalid-source-suffix',
+  'implicit-headline-separator',
+  'missing-headline-separator',
+  'missing-column-tag',
+  'missing-title',
+  'overlong-name',
+  'overlong-title',
+  'embedded-whitespace',
+  'control-char',
+  'invisible-char',
+  'combining-mark',
+  'math-alphanumeric',
+  'emoji-or-exotic-glyph',
+  'domain-in-filename',
+  'instruction-like-text',
+]);
+

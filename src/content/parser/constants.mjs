@@ -74,3 +74,24 @@ export const NAME_ANOMALY_FLAGS = Object.freeze([
   'instruction-like-text',
 ]);
 
+export const BODY_ANOMALY_FLAGS = Object.freeze([
+  'crlf-line-endings',
+  'utf8-bom',
+  'embedded-html',
+  'external-url',
+  'remote-image',
+  'obfuscated-domain',
+  'promotional-gambling-copy',
+  'timestamp-footer',
+  'empty-body',
+  'existing-frontmatter',
+]);
+
+/** Fields that mark a parsed document as anomalous or unsafe for cleanup. */
+export const ANOMALY_TAG_SET = new Set([
+  ...NAME_ANOMALY_FLAGS,
+  ...BODY_ANOMALY_FLAGS,
+  'exact-body-duplicate',
+  'shared-body-template',
+  'topic-source-collision',
+]);

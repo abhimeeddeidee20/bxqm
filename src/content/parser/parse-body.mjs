@@ -15,3 +15,24 @@ const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---\r?\n/u;
 function addFlag(flags, flag) {
   if (BODY_ANOMALY_SET.has(flag)) flags.add(flag);
 }
+
+/** Detect body-level formatting and content anomalies. */
+export function detectBodyAnomalies(text) {
+  if (typeof text !== 'string') {
+    throw new TypeError('detectBodyAnomalies expects a string');
+  }
+  const flags = new Set();
+  if (text.length === 0 || text.trim().length === 0) addFlag(flags, 'empty-body');
+  if (text.includes('\r\n')) addFlag(flags, 'crlf-line-endings');
+  if (text.charCodeAt(0) === 0xfeff) addFlag(flags, 'utf8-bom');
+  if (FRONTMATTER_RE.test(text)) addFlag(flags, 'existing-frontmatter');
+  if (/<[a-z][^>]*>/iu.test(text)) addFlag(flags, 'embedded-html');
+  if (/https?:\/\/[^\s)]+/iu.test(text)) addFlag(flags, 'external-url');
+  if (/!\[[^\]]*\]\([^)]+\)/u.test(text)) addFlag(flags, 'remote-image');
+  if (/[\u0332]{2,}|[\u{1d400}-\u{1d7ff}]{2,}/u.test(text)) addFlag(flags, 'obfuscated-domain');
+  if (/(导师带赚|两期必中|包赚包赔|首存|返利|存款3送|网址复制浏览器打开)/u.test(text)) {
+    addFlag(flags, 'promotional-gambling-copy');
+  }
+  if (/更新时间：/u.test(text)) addFlag(flags, 'timestamp-footer');
+  return [...flags].sort((a, b) => a.localeCompare(b, 'en'));
+}

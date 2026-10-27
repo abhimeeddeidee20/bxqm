@@ -20,3 +20,11 @@ export function yamlScalar(value) {
   }
   return str;
 }
+
+/** Serialize an array of strings as a YAML flow sequence. */
+export function yamlList(values) {
+  const items = Array.isArray(values) ? values : [];
+  return `[${items.map((v) => yamlScalar(v)).join(', ')}]`;
+}
+
+/** Build the frontmatter field object for a parsed record or raw filename. */

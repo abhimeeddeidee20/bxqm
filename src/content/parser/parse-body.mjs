@@ -36,3 +36,19 @@ export function detectBodyAnomalies(text) {
   if (/更新时间：/u.test(text)) addFlag(flags, 'timestamp-footer');
   return [...flags].sort((a, b) => a.localeCompare(b, 'en'));
 }
+
+/** Stable body signature with the variable first line and timestamp footer removed. */
+export function templateSignature(text) {
+  if (typeof text !== 'string') {
+    throw new TypeError('templateSignature expects a string');
+  }
+  const normalized = text.replace(/\r\n/g, '\n').replace(/^\uFEFF/, '');
+  const lines = normalized.split('\n');
+  const stable = lines
+    .slice(1)
+    .filter((line) => !/^更新时间：/u.test(line))
+    .join('\n')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return crypto.createHash('sha256').update(stable).digest('hex');
+}

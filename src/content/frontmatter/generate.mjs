@@ -28,3 +28,39 @@ export function yamlList(values) {
 }
 
 /** Build the frontmatter field object for a parsed record or raw filename. */
+export function buildFrontmatterData(input) {
+  const record = input && typeof input === 'object' && 'filename' in input && 'title' in input
+    ? input
+    : null;
+  if (!record) {
+    throw new TypeError('buildFrontmatterData expects a parsed record');
+  }
+
+  const anomalies = Array.isArray(record.anomalies)
+    ? record.anomalies
+    : [...new Set([...(record.nameAnomalies || []), ...(record.bodyAnomalies || [])])].sort((a, b) => a.localeCompare(b, 'en'));
+  const tags = anomalies.filter((tag) => ANOMALY_TAG_SET.has(tag));
+  const sources = record.sourceSuffix ? [record.sourceSuffix] : [];
+  const themes = record.columnTag ? [record.columnTag] : [];
+
+  return {
+    id: record.id || '',
+    title: record.title || '',
+    year: record.year || '',
+    columnTag: record.columnTag || '',
+    sourceSuffix: record.sourceSuffix || '',
+    separator: record.separator || '',
+    headlineInferred: Boolean(record.headlineInferred),
+    category: record.category || '',
+    theme: themes,
+    source: sources,
+    tags,
+    anomalies,
+    hasAnomalies: anomalies.length > 0,
+    updatedAt: record.updatedAt || null,
+    bodySha256: record.bodySha256 || '',
+    templateSha256: record.templateSha256 || '',
+    normalizedTopic: record.normalizedTopic || '',
+    filename: record.filename || '',
+  };
+}

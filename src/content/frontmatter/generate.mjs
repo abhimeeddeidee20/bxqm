@@ -77,3 +77,13 @@ export function renderFrontmatter(data) {
   lines.push(FRONTMATTER_DELIMITER);
   return `${lines.join('\n')}\n`;
 }
+
+/** Generate frontmatter for a parsed record. */
+export function generateFrontmatter(record) {
+  return renderFrontmatter(buildFrontmatterData(record));
+}
+
+/** Strip an existing frontmatter block from a document body, if present. */
+export function stripFrontmatter(text) {
+  return String(text ?? '').replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/u, '');
+}

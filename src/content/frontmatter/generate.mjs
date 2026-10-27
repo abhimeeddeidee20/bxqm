@@ -64,3 +64,16 @@ export function buildFrontmatterData(input) {
     filename: record.filename || '',
   };
 }
+
+/** Render standard YAML frontmatter block (including closing delimiters). */
+export function renderFrontmatter(data) {
+  const lines = [FRONTMATTER_DELIMITER];
+  for (const [key, value] of Object.entries(data)) {
+    if (value === null || value === undefined) lines.push(`${key}: null`);
+    else if (typeof value === 'boolean') lines.push(`${key}: ${value ? 'true' : 'false'}`);
+    else if (Array.isArray(value)) lines.push(`${key}: ${yamlList(value)}`);
+    else lines.push(`${key}: ${yamlScalar(value)}`);
+  }
+  lines.push(FRONTMATTER_DELIMITER);
+  return `${lines.join('\n')}\n`;
+}

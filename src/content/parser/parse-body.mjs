@@ -69,3 +69,22 @@ export function extractUpdatedAt(text) {
 }
 
 /** Parse a document body into deterministic metadata and anomaly flags. */
+export function parseBody(text) {
+  if (typeof text !== 'string') {
+    throw new TypeError('parseBody expects a string');
+  }
+  const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  const firstLine = lines.find((line) => line.trim().length > 0) || '';
+  const bodyAnomalies = detectBodyAnomalies(text);
+  return {
+    bytes: Buffer.byteLength(text, 'utf8'),
+    lines: lines.length,
+    bodySha256: crypto.createHash('sha256').update(text).digest('hex'),
+    templateSha256: templateSignature(text),
+    firstLine: firstLine.trim(),
+    updatedAt: extractUpdatedAt(text),
+    bodyAnomalies,
+    hasAnomalies: bodyAnomalies.length > 0,
+  };
+}

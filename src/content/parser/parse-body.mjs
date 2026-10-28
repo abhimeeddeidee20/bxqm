@@ -52,3 +52,20 @@ export function templateSignature(text) {
     .trim();
   return crypto.createHash('sha256').update(stable).digest('hex');
 }
+
+/** Extract the in-body "更新时间：..." timestamp as an ISO-8601 string, if valid. */
+export function extractUpdatedAt(text) {
+  const match = TIMESTAMP_RE.exec(String(text ?? ''));
+  if (!match) return null;
+  const [, year, month, day, hour, minute, second] = match;
+  const date = new Date(Date.UTC(+year, +month - 1, +day, +hour, +minute, +second));
+  const valid = date.getUTCFullYear() === +year
+    && date.getUTCMonth() === +month - 1
+    && date.getUTCDate() === +day
+    && date.getUTCHours() === +hour
+    && date.getUTCMinutes() === +minute
+    && date.getUTCSeconds() === +second;
+  return valid ? `${year}-${month}-${day}T${hour}:${minute}:${second}+08:00` : null;
+}
+
+/** Parse a document body into deterministic metadata and anomaly flags. */

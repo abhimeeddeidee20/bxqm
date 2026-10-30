@@ -173,3 +173,16 @@ function splitHeadline(headPart) {
     inferred: true,
   };
 }
+
+/**
+ * Parse a Markdown filename into structured metadata.
+ *
+ * @param {string} filename - basename including `.md` (path segments are rejected)
+ * @returns {{
+ *   filename: string, basename: string, year: string, columnTag: string,
+ *   title: string, sourceSuffix: string, separator: string,
+ *   headlineInferred: boolean, headlinePrefix: string, topic: string,
+ *   category: string, normalizedTopic: string, nameAnomalies: string[],
+ *   hasAnomalies: boolean
+ * }}
+ */

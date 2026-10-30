@@ -186,3 +186,69 @@ function splitHeadline(headPart) {
  *   hasAnomalies: boolean
  * }}
  */
+export function parseFilename(filename) {
+  if (typeof filename !== 'string' || !filename) {
+    throw new TypeError('parseFilename expects a non-empty filename string');
+  }
+  if (filename.includes('/') || filename.includes('\\') || filename === '.' || filename === '..') {
+    throw new TypeError('parseFilename expects a basename without path separators');
+  }
+
+  const basename = filename.endsWith(MD_EXTENSION)
+    ? filename.slice(0, -MD_EXTENSION.length)
+    : filename;
+  const sepIndex = basename.lastIndexOf(SOURCE_SEPARATOR);
+  const hasSource = sepIndex > 0;
+  const headPart = hasSource ? basename.slice(0, sepIndex) : basename;
+  const sourceSuffix = hasSource ? cleanField(basename.slice(sepIndex + SOURCE_SEPARATOR.length)) : '';
+  const year = extractYear(basename);
+  const { columnTag, title, separator, inferred } = splitHeadline(headPart);
+
+  const nameAnomalies = detectNameAnomalies(filename);
+  if (title.length > MAX_TITLE_LENGTH) nameAnomalies.push('overlong-title');
+  if (!columnTag) nameAnomalies.push('missing-column-tag');
+  if (!title) nameAnomalies.push('missing-title');
+  const uniqueAnomalies = [...new Set(nameAnomalies)].sort((a, b) => a.localeCompare(b, 'en'));
+
+  return {
+    filename,
+    basename,
+    year,
+    columnTag,
+    title,
+    sourceSuffix,
+    separator,
+    headlineInferred: inferred,
+    // Backwards-compatible aliases for inventory-root-md consumers.
+    headlinePrefix: columnTag,
+    topic: title,
+    category: classifyNameCategory(basename),
+    normalizedTopic: normalizeTopic(title),
+    nameAnomalies: uniqueAnomalies,
+    hasAnomalies: uniqueAnomalies.length > 0,
+  };
+}
+
+/** Coarse headline-family classification inherited from the baseline inventory. */
+const CATEGORY_RULES = [
+  { category: '抖音通报体', match: /^20\d\d\s*抖音/u },
+  { category: '秒懂科普体', match: /^20\d\d\s*秒懂/u },
+  { category: '官方汇编体', match: /^20\d\d\s*(?:官方|科普|专业)/u },
+  {
+    category: '案例解读体',
+    match: /^20\d\d\s*(?:案例剖析|百科大全|爆点|变化解读|财经洞察|财经析理|财经专栏|场景遥瞻|境况|前景|发展研判|内核|内里|估值|事态复盘|内情)/u,
+  },
+  {
+    category: '榜单导览体',
+    match: /^20\d\d\s*(?:第一|必看|今日|本月|热榜|严选|优选|优质|名家|全面|前沿|全景|精选)/u,
+  },
+  { category: '泛资讯体', match: /^20\d\d/u },
+  { category: '未分类', match: /^/u },
+];
+
+export function classifyNameCategory(basename) {
+  for (const rule of CATEGORY_RULES) {
+    if (rule.match.test(basename)) return rule.category;
+  }
+  return '未分类';
+}

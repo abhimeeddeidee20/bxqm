@@ -99,3 +99,77 @@ export function extractYear(basename) {
 }
 
 /** Normalize a topic into a collision key for near-duplicate detection. */
+export function normalizeTopic(topic) {
+  return String(topic ?? '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s\u200b-\u200f\ufeff]+/gu, '')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+    .replace(/(app|apk|官网|官方网站|下载|安装|入口|最新版|官方|正版|手机版|安卓|苹果|ios|v\d+(\.\d+)*)/gu, '');
+}
+
+/**
+ * Split the headline portion into { columnTag, title, separator, inferred }.
+ * Handles explicit "：" / "｜" separators and the two implicit families
+ * ("2026 抖音<tag><topic>" and "2026官方/科普<tag><topic>").
+ */
+function splitHeadline(headPart) {
+  const explicitIdx = headPart.search(/[：｜]/u);
+  if (explicitIdx > 0) {
+    const separator = headPart[explicitIdx];
+    const columnTag = cleanField(headPart.slice(0, explicitIdx));
+    const title = cleanField(headPart.slice(explicitIdx + 1));
+    return { columnTag, title, separator, inferred: false };
+  }
+  if (explicitIdx === 0) {
+    return { columnTag: '', title: cleanField(headPart.slice(1)), separator: headPart[0], inferred: false };
+  }
+
+  // Implicit family 1: "2026 抖音<column><topic>"
+  const douyin = DOUYIN_IMPLICIT_RE.exec(headPart);
+  if (douyin) {
+    const remainder = headPart.slice(douyin[0].length);
+    const tag = IMPLICIT_COLUMN_TAGS.find((candidate) => remainder.startsWith(candidate)) || '';
+    const title = tag ? remainder.slice(tag.length) : remainder;
+    return {
+      columnTag: cleanField(`抖音${tag}`),
+      title: cleanField(title),
+      separator: '',
+      inferred: true,
+    };
+  }
+
+  // Implicit family 2: "2026官方/科普<column><topic>"
+  const official = OFFICIAL_IMPLICIT_RE.exec(headPart);
+  if (official) {
+    const remainder = headPart.slice(official[0].length);
+    const tag = IMPLICIT_COLUMN_TAGS.find((candidate) => remainder.startsWith(candidate)) || '';
+    const title = tag ? remainder.slice(tag.length) : remainder;
+    return {
+      columnTag: cleanField(`${official[2]}${tag}`),
+      title: cleanField(title),
+      separator: '',
+      inferred: true,
+    };
+  }
+
+  // Generic implicit tag: "2026<column><topic>" where a known column keyword follows.
+  const yearLen = extractYear(headPart).length;
+  const afterYear = headPart.slice(yearLen).replace(/^\s+/u, '');
+  const tagMatch = COLUMN_LABEL_RE.exec(afterYear);
+  if (tagMatch) {
+    return {
+      columnTag: cleanField(tagMatch[0]),
+      title: cleanField(afterYear.slice(tagMatch[0].length)),
+      separator: '',
+      inferred: true,
+    };
+  }
+
+  return {
+    columnTag: cleanField(afterYear.slice(0, 4)),
+    title: cleanField(afterYear.slice(4)),
+    separator: '',
+    inferred: true,
+  };
+}
